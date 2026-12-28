@@ -1,0 +1,511 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  name            String
+  passwordHash    String?
+  emailVerifiedAt DateTime?
+  
+  twoFactorEnabled Boolean  @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  profile          UserProfile?
+  oauthAccounts    OAuthAccount[]
+  sessions         Session[]
+  otpCodes         OtpCode[]
+  subscription     Subscription?
+  payments         Payment[]
+  usageRecords     UsageRecord[]
+  conversations    Conversation[]
+  messages         Message[]
+  uploadedFiles    UploadedFile[]
+  generatedImages  GeneratedImage[]
+  generatedVideos  GeneratedVideo[]
+  presentations    Presentation[]
+  documents        Document[]
+  researchNotes    ResearchNote[]
+  learningItems    LearningItem[]
+  customAssistants CustomAssistant[]
+  ownedTeams       Team[]
+  teamMemberships  TeamMember[]
+  sentInvitations  Invitation[]     @relation("InvitationSender")
+  notifications    Notification[]
+
+  @@index([email])
+}
+
+model UserProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  avatarUrl          String?
+  bio                String?
+  theme              String   @default("dark") // dark | light
+  language           String   @default("en")
+  customInstructions String?
+  animatedBackground Boolean  @default(true)
+  notifyEmail        Boolean  @default(true)
+  notifyUsageAlerts  Boolean  @default(true)
+  notifyWorkspaces   Boolean  @default(true)
+  defaultModelId     String   @default("eather-smart")
+  temporaryDefault   Boolean  @default(false)
+  voicePreference    String   @default("auto")
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String   // google | apple
+  providerAccountId String
+  email             String?
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  userAgent  String?
+  ipAddress  String?
+  rememberMe Boolean   @default(false)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model OtpCode {
+  id                String    @id @default(cuid())
+  userId            String?
+  email             String
+  purpose           String    // EMAIL_VERIFY | PASSWORD_RESET | TWO_FACTOR
+  codeHash          String
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(5)
+  expiresAt         DateTime
+  resendAvailableAt DateTime
+  consumedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+}
+
+model AiModelConfig {
+  id           String   @id // e.g. eather-fast, eather-smart
+  name         String
+  tagline      String
+  description  String
+  capabilities String   // JSON array
+  speedRating  String   // Instant | Fast | Balanced | Deep
+  features     String   // JSON array: vision, code, reasoning, search, documents
+  minPlan      String   @default("FREE") // FREE | PLUS | PRO | BUSINESS
+  sortOrder    Int      @default(0)
+  enabled      Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     TeamMember[]
+  workspaces  Workspace[]
+  invitations Invitation[]
+
+  @@index([ownerId])
+}
+
+model Workspace {
+  id          String   @id @default(cuid())
+  teamId      String
+  name        String
+  description String?
+  monthlyCap  Int      @default(5000)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  team          Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  assistants    CustomAssistant[]
+  documents     Document[]
+  presentations Presentation[]
+  uploadedFiles UploadedFile[]
+  usageRecords  UsageRecord[]
+
+  @@index([teamId])
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  userId   String
+  role     String   @default("MEMBER") // OWNER | EDITOR | MEMBER (workspace-scoped only)
+  joinedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  teamId      String
+  email       String
+  role        String    @default("MEMBER")
+  token       String    @unique
+  invitedById String
+  status      String    @default("PENDING") // PENDING | ACCEPTED | DECLINED | EXPIRED
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  respondedAt DateTime?
+
+  team      Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  invitedBy User @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([email])
+}
+
+model Subscription {
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  plan                   String    @default("FREE") // FREE | PLUS | PRO | BUSINESS
+  billingCycle           String    @default("MONTHLY") // MONTHLY | YEARLY
+  status                 String    @default("ACTIVE") // ACTIVE | PAST_DUE | CANCELED | EXPIRED
+  provider               String?   // STRIPE | RAZORPAY
+  providerCustomerId     String?
+  providerSubscriptionId String?   @unique
+  currentPeriodStart     DateTime  @default(now())
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([plan])
+  @@index([status])
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  userId            String
+  plan              String
+  billingCycle      String
+  amountCents       Int
+  currency          String   @default("USD")
+  status            String   // PENDING | SUCCEEDED | FAILED | REFUNDED
+  provider          String   // STRIPE | RAZORPAY
+  providerPaymentId String?  @unique
+  providerOrderId   String?
+  description       String?
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model UsageRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String?
+  feature     String   // chat | image | video | presentation | document | research | pdf | voice | code | learning
+  modelId     String?
+  tokensIn    Int      @default(0)
+  tokensOut   Int      @default(0)
+  units       Int      @default(1)
+  dateKey     String   // YYYY-MM-DD for fast daily quota enforcement
+  monthKey    String   // YYYY-MM for fast monthly analytics
+  createdAt   DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, dateKey, feature])
+  @@index([userId, monthKey])
+  @@index([workspaceId, monthKey])
+}
+
+model CustomAssistant {
+  id              String   @id @default(cuid())
+  userId          String
+  workspaceId     String?
+  name            String
+  description     String
+  instructions    String
+  icon            String   @default("Sparkles")
+  accentColor     String   @default("purple")
+  modelId         String   @default("eather-smart")
+  temperature     Float    @default(0.7)
+  starterPrompts  String   @default("[]") // JSON array
+  shareToken      String?  @unique
+  shareEnabled    Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace     Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  conversations Conversation[]
+
+  @@index([userId])
+  @@index([workspaceId])
+}
+
+model Conversation {
+  id              String   @id @default(cuid())
+  userId          String
+  workspaceId     String?
+  assistantId     String?
+  title           String   @default("New Chat")
+  modelId         String   @default("eather-smart")
+  pinned          Boolean  @default(false)
+  archived        Boolean  @default(false)
+  temporary       Boolean  @default(false)
+  shareToken      String?  @unique
+  sharePermission String   @default("NONE") // NONE | VIEW | CONTINUE
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  assistant CustomAssistant? @relation(fields: [assistantId], references: [id], onDelete: SetNull)
+  messages  Message[]
+  files     UploadedFile[]
+
+  @@index([userId, archived, pinned, updatedAt])
+  @@index([workspaceId])
+}
+
+model Message {
+  id             String    @id @default(cuid())
+  conversationId String
+  userId         String
+  role           String    // user | assistant | system
+  content        String
+  modelId        String?
+  citationsJson  String?   // Verified web search sources JSON
+  attachmentsJson String?  // Linked uploaded file metadata JSON
+  tokensUsed     Int       @default(0)
+  editedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([userId])
+}
+
+model GuestSession {
+  id                String   @id @default(cuid())
+  tokenHash         String   @unique
+  ipAddress         String?
+  conversationCount Int      @default(0)
+  messageCount      Int      @default(0)
+  uploadCount       Int      @default(0)
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  conversations GuestConversation[]
+  uploadedFiles UploadedFile[]
+
+  @@index([expiresAt])
+}
+
+model GuestConversation {
+  id             String   @id @default(cuid())
+  guestSessionId String
+  clientKey      String
+  title          String   @default("New Guest Chat")
+  modelId        String   @default("eather-smart")
+  messageCount   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  guestSession GuestSession @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([guestSessionId, clientKey])
+  @@index([guestSessionId])
+}
+
+model UploadedFile {
+  id             String   @id @default(cuid())
+  userId         String?
+  guestSessionId String?
+  conversationId String?
+  workspaceId    String?
+  originalName   String
+  mimeType       String
+  sizeBytes      Int
+  storagePath    String
+  extractedText  String?
+  pageCount      Int?
+  createdAt      DateTime @default(now())
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestSession GuestSession? @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  workspace    Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([guestSessionId])
+  @@index([conversationId])
+}
+
+model GeneratedImage {
+  id            String   @id @default(cuid())
+  userId        String
+  prompt        String
+  style         String   @default("realistic")
+  aspectRatio   String   @default("1:1")
+  provider      String
+  model         String
+  status        String   // COMPLETED | FAILED
+  storagePath   String?
+  errorMessage  String?
+  parentImageId String?
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model GeneratedVideo {
+  id           String   @id @default(cuid())
+  userId       String
+  prompt       String
+  style        String   @default("cinematic")
+  durationSec  Int      @default(5)
+  aspectRatio  String   @default("16:9")
+  sourceFileId String?
+  provider     String
+  externalJobId String?
+  status       String   // QUEUED | PROCESSING | COMPLETED | FAILED
+  storagePath  String?
+  remoteUrl    String?
+  progress     Int      @default(0)
+  errorMessage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Presentation {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String?
+  title       String
+  subtitle    String?
+  theme       String   @default("nebula") // nebula | aurora | obsidian | glacial | solar
+  template    String   @default("modern")
+  slidesJson  String   // JSON array of slides
+  sourceText  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String?
+  title       String
+  docType     String   @default("essay") // essay | article | report | letter | email | blog | summary | notes | research
+  content     String
+  language    String   @default("en")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt])
+}
+
+model ResearchNote {
+  id            String   @id @default(cuid())
+  userId        String
+  title         String
+  query         String
+  mode          String   @default("research") // research | compare | report
+  summary       String
+  citationsJson String   @default("[]")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+}
+
+model LearningItem {
+  id          String   @id @default(cuid())
+  userId      String
+  kind        String   // quiz | flashcards | notes | vocab
+  subject     String
+  title       String
+  payloadJson String
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // system | security | billing | workspace | usage
+  title     String
+  body      String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
+

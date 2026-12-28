@@ -1,0 +1,43 @@
+﻿.env
+.env.*
+!.env.example
+node_modules/
+.next/
+.vercel/
+*.log
+coverage/
+
+tsconfig.tsbuildinfo
+
+# Local databases and backups
+prisma/dev.db
+prisma/backups/
+prisma/schema.sqlite.backup.prisma
+*.db
+*.sqlite
+*.sqlite3
+
+# User uploads and local storage
+storage/
+
+# TypeScript build cache
+tsconfig.tsbuildinfo
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+prisma/backups/
+
+# Local uploads and storage
+storage/
+
+# Build files
+.next/
+node_modules/
+tsconfig.tsbuildinfo
