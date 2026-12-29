@@ -28,6 +28,7 @@ import { normalizePlanId, planMeetsMinimum } from '@/lib/plans';
 import { readStoredFile } from '@/lib/storage';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { sha256Hex } from '@/lib/security';
+import { EATHER_BRAND_SYSTEM_INSTRUCTIONS } from '@/lib/brand-instructions';
 
 export const maxDuration = 60;
 
@@ -228,6 +229,7 @@ export async function POST(req: Request) {
       'You are EATHER AI, an advanced AI assistant with the tagline "Intelligence Beyond Limits."',
       'Respond clearly, warmly, and concisely using rich Markdown when helpful (tables, code blocks, KaTeX math).',
       'Never fabricate citations, URLs, or facts.',
+      EATHER_BRAND_SYSTEM_INSTRUCTIONS,
     ].join('\n\n');
 
     const encoder = new TextEncoder();
@@ -639,6 +641,7 @@ export async function POST(req: Request) {
       'Structure your answer as a thorough research brief with Executive Summary, Key Findings, Analysis, and clearly cited sources referencing only the provided search results.'
     );
   }
+  systemParts.push(EATHER_BRAND_SYSTEM_INSTRUCTIONS);
   if (citations.length > 0) {
     const formatted = citations
       .map((c, i) => `[${i + 1}] ${c.title}\nURL: ${c.url}\nSnippet: ${c.snippet}`)
