@@ -8,6 +8,8 @@ import {
   isSupabaseStorageConfigured,
 } from './supabase/admin-storage';
 
+export { getStorageBucketName };
+
 const STORAGE_ROOT = path.resolve(process.cwd(), 'storage');
 const SUPABASE_PREFIX = 'sb:';
 
@@ -24,17 +26,34 @@ export class StorageNotConfiguredError extends Error {
 
 export const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
+  'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/rtf',
+  'text/rtf',
   'text/csv',
   'text/plain',
   'text/markdown',
   'application/json',
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/x-rar-compressed',
+  'application/vnd.rar',
+  'application/x-7z-compressed',
+  'application/x-tar',
+  'application/gzip',
   'image/png',
   'image/jpeg',
   'image/webp',
   'image/gif',
+  'image/bmp',
+  'image/avif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
   'text/javascript',
   'application/javascript',
   'text/typescript',
@@ -47,6 +66,20 @@ function guessContentType(ext: string): string {
   switch (ext.toLowerCase()) {
     case '.pdf':
       return 'application/pdf';
+    case '.doc':
+      return 'application/msword';
+    case '.docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case '.xls':
+      return 'application/vnd.ms-excel';
+    case '.xlsx':
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case '.ppt':
+      return 'application/vnd.ms-powerpoint';
+    case '.pptx':
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    case '.rtf':
+      return 'application/rtf';
     case '.png':
       return 'image/png';
     case '.jpg':
@@ -56,6 +89,26 @@ function guessContentType(ext: string): string {
       return 'image/webp';
     case '.gif':
       return 'image/gif';
+    case '.bmp':
+      return 'image/bmp';
+    case '.avif':
+      return 'image/avif';
+    case '.mp4':
+      return 'video/mp4';
+    case '.webm':
+      return 'video/webm';
+    case '.mov':
+      return 'video/quicktime';
+    case '.zip':
+      return 'application/zip';
+    case '.rar':
+      return 'application/vnd.rar';
+    case '.7z':
+      return 'application/x-7z-compressed';
+    case '.tar':
+      return 'application/x-tar';
+    case '.gz':
+      return 'application/gzip';
     case '.txt':
       return 'text/plain; charset=utf-8';
     case '.md':
@@ -64,12 +117,6 @@ function guessContentType(ext: string): string {
       return 'application/json';
     case '.csv':
       return 'text/csv; charset=utf-8';
-    case '.docx':
-      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    case '.xlsx':
-      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    case '.xls':
-      return 'application/vnd.ms-excel';
     default:
       return 'application/octet-stream';
   }
@@ -85,6 +132,10 @@ export function getStorageBackend(): 'supabase' | 'local' | 'unconfigured' {
   return 'local';
 }
 
+export function isSupabaseObjectPath(storagePath: string): boolean {
+  return storagePath.startsWith(SUPABASE_PREFIX);
+}
+
 export async function saveUserBuffer(
   userId: string,
   subdir: 'uploads' | 'images' | 'avatars',
@@ -96,12 +147,16 @@ export async function saveUserBuffer(
   const ext = path.extname(sanitizeFilename(originalName)) || '';
   const storedName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
   const objectPath = `${safeUser}/${subdir}/${storedName}`;
+  const resolvedContentType =
+    !contentType || contentType === 'application/octet-stream'
+      ? guessContentType(ext)
+      : contentType;
 
   const supabase = getSupabaseAdminStorageClient();
   if (supabase) {
     const bucket = getStorageBucketName();
     const { error } = await supabase.storage.from(bucket).upload(objectPath, buffer, {
-      contentType: contentType || guessContentType(ext),
+      contentType: resolvedContentType,
       upsert: false,
     });
     if (error) {
@@ -124,6 +179,39 @@ export async function saveUserBuffer(
   }
   await fs.writeFile(fullPath, buffer);
   return path.relative(STORAGE_ROOT, fullPath).replace(/\\/g, '/');
+}
+
+export async function createSignedFileUrl(
+  storagePath: string,
+  expiresInSec = 180,
+  options?: { download?: boolean; filename?: string }
+): Promise<string | null> {
+  if (!storagePath.startsWith(SUPABASE_PREFIX)) {
+    return null;
+  }
+
+  const supabase = getSupabaseAdminStorageClient();
+  if (!supabase) {
+    throw new StorageNotConfiguredError(
+      'Cannot create signed URL because SUPABASE_SERVICE_ROLE_KEY is not configured.'
+    );
+  }
+
+  const bucket = getStorageBucketName();
+  const objectPath = storagePath.slice(SUPABASE_PREFIX.length);
+  const { data, error } = await supabase.storage
+    .from(bucket)
+    .createSignedUrl(
+      objectPath,
+      expiresInSec,
+      options?.download ? { download: options.filename || true } : undefined
+    );
+
+  if (error || !data?.signedUrl) {
+    throw new Error(`Failed to create signed URL: ${error?.message || 'No URL returned'}`);
+  }
+
+  return data.signedUrl;
 }
 
 export async function readStoredFile(relativePath: string): Promise<Buffer> {
@@ -151,26 +239,73 @@ export async function readStoredFile(relativePath: string): Promise<Buffer> {
   return fs.readFile(resolved);
 }
 
-export async function deleteStoredFile(relativePath: string): Promise<void> {
+/**
+ * Strictly deletes a stored object from Supabase Storage or local disk.
+ * Never swallows real storage failures so callers never report false success
+ * or leave orphaned files behind.
+ */
+export async function deleteStoredFileStrict(
+  relativePath: string
+): Promise<{ deleted: true; backend: 'supabase' | 'local'; alreadyMissing: boolean }> {
   if (relativePath.startsWith(SUPABASE_PREFIX)) {
-    try {
-      const supabase = getSupabaseAdminStorageClient();
-      if (!supabase) return;
-      const bucket = getStorageBucketName();
-      const objectPath = relativePath.slice(SUPABASE_PREFIX.length);
-      await supabase.storage.from(bucket).remove([objectPath]);
-    } catch {
-      // ignore missing object
+    const supabase = getSupabaseAdminStorageClient();
+    if (!supabase) {
+      throw new StorageNotConfiguredError(
+        'Cannot delete file from Supabase Storage because SUPABASE_SERVICE_ROLE_KEY is not configured.'
+      );
     }
-    return;
+
+    const bucket = getStorageBucketName();
+    const objectPath = relativePath.slice(SUPABASE_PREFIX.length);
+    const { data, error } = await supabase.storage.from(bucket).remove([objectPath]);
+    if (error) {
+      throw new Error(`Supabase Storage delete failed: ${error.message}`);
+    }
+
+    if (Array.isArray(data) && data.length > 0) {
+      return { deleted: true, backend: 'supabase', alreadyMissing: false };
+    }
+
+    // Confirm whether the object is genuinely already absent before allowing DB record removal
+    const dir = path.posix.dirname(objectPath);
+    const baseName = path.posix.basename(objectPath);
+    const { data: listed, error: listErr } = await supabase.storage
+      .from(bucket)
+      .list(dir === '.' ? '' : dir, { limit: 100, search: baseName });
+    if (listErr) {
+      throw new Error(`Could not verify Supabase Storage deletion: ${listErr.message}`);
+    }
+    const stillExists = (listed || []).some((entry) => entry.name === baseName);
+    if (stillExists) {
+      throw new Error('File still exists in Supabase Storage after delete request.');
+    }
+
+    return { deleted: true, backend: 'supabase', alreadyMissing: true };
+  }
+
+  const resolved = path.resolve(STORAGE_ROOT, relativePath);
+  if (!resolved.startsWith(STORAGE_ROOT)) {
+    throw new Error('Invalid storage path');
   }
 
   try {
-    const resolved = path.resolve(STORAGE_ROOT, relativePath);
-    if (!resolved.startsWith(STORAGE_ROOT)) return;
     await fs.unlink(resolved);
+    return { deleted: true, backend: 'local', alreadyMissing: false };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { deleted: true, backend: 'local', alreadyMissing: true };
+    }
+    throw new Error(
+      `Local storage delete failed: ${err instanceof Error ? err.message : 'Permission denied'}`
+    );
+  }
+}
+
+export async function deleteStoredFile(relativePath: string): Promise<void> {
+  try {
+    await deleteStoredFileStrict(relativePath);
   } catch {
-    // ignore missing file
+    // Best-effort cleanup helper retained for secondary callers
   }
 }
 

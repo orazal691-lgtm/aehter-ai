@@ -17,6 +17,7 @@ export interface PlanDefinition {
     monthlyMessages: number;
     dailyUploads: number;
     maxFileSizeMB: number;
+    maxStorageMB: number;
     dailyImages: number;
     dailyVideos: number;
     maxAssistants: number;
@@ -53,6 +54,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       monthlyMessages: 500,
       dailyUploads: 3,
       maxFileSizeMB: 5,
+      maxStorageMB: 100,
       dailyImages: 0,
       dailyVideos: 0,
       maxAssistants: 3,
@@ -86,6 +88,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       monthlyMessages: 3000,
       dailyUploads: 15,
       maxFileSizeMB: 15,
+      maxStorageMB: 1024,
       dailyImages: 10,
       dailyVideos: 0,
       maxAssistants: 15,
@@ -120,6 +123,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       monthlyMessages: 12000,
       dailyUploads: 50,
       maxFileSizeMB: 50,
+      maxStorageMB: 5120,
       dailyImages: 40,
       dailyVideos: 8,
       maxAssistants: 100,
@@ -153,6 +157,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       monthlyMessages: 40000,
       dailyUploads: 150,
       maxFileSizeMB: 100,
+      maxStorageMB: 25600,
       dailyImages: 100,
       dailyVideos: 25,
       maxAssistants: 500,

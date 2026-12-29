@@ -10,6 +10,7 @@ import {
   Pin,
   Archive,
   Sparkles,
+  FolderOpen,
   Compass,
   Bot,
   Users,
@@ -352,6 +353,7 @@ export function AppShell({
           )}
 
           {[
+            { href: '/library', label: t(locale, 'library'), icon: FolderOpen, color: 'text-pink-400' },
             { href: '/explore', label: t(locale, 'exploreAi'), icon: Compass, color: 'text-cyan-400' },
             { href: '/assistants', label: t(locale, 'assistants'), icon: Bot, color: 'text-violet-400' },
             { href: '/workspaces', label: t(locale, 'workspaces'), icon: Users, color: 'text-blue-400' },
